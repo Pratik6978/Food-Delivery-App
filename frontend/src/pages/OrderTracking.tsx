@@ -21,6 +21,10 @@ const statusIndex: Record<string, number> = Object.fromEntries(stages.map((stage
 const onTheWayStatuses = ['PICKED_UP', 'IN_TRANSIT', 'ARRIVED']
 const money = (amount: number) => `₹${amount.toFixed(2)}`
 
+function parseServerDateTime(value: string): Date {
+  return new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`)
+}
+
 function pointAlongRoute(points: MapPoint[], progress: number): MapPoint | null {
   if (!points.length) return null
   if (points.length === 1) return points[0]
@@ -121,9 +125,11 @@ export default function OrderTracking() {
       ? 'PLACED'
       : live?.status || 'PLACED'
   const index = statusIndex[timelineStatus] ?? 0
-  const createdAt = new Date(order.createdAt)
+  const createdAt = parseServerDateTime(order.createdAt)
   const etaMinutes = live?.etaMinutes ?? order.etaMinutes
-  const etaEnd = live?.estimatedDeliveryAt ? new Date(live.estimatedDeliveryAt) : new Date(createdAt.getTime() + etaMinutes * 60_000)
+  const etaEnd = live?.estimatedDeliveryAt
+    ? parseServerDateTime(live.estimatedDeliveryAt)
+    : new Date(createdAt.getTime() + etaMinutes * 60_000)
   const remainingMinutes = Math.max(0, Math.ceil((etaEnd.getTime() - now) / 60_000))
   const etaPassed = Boolean(live) && now >= etaEnd.getTime() && live?.status !== 'DELIVERED'
   const customerPoint = destination || { latitude: 0, longitude: 0 }
