@@ -8,6 +8,8 @@ import com.fooddelivery.repository.UserRepository;
 import com.fooddelivery.repository.RestaurantRepository;
 import com.fooddelivery.repository.MenuRepository;
 import com.fooddelivery.repository.DishRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +23,8 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class OrderService {
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final UserRepository userRepository;
@@ -56,6 +60,7 @@ public class OrderService {
             item.setOrder(savedOrder);
             orderItemRepository.save(item);
         }
+        log.info("Order created, orderId={} itemCount={}", savedOrder.getId(), items.size());
         
         return savedOrder;
     }
@@ -116,6 +121,8 @@ public class OrderService {
             item.setOrder(savedOrder);
             orderItemRepository.save(item);
         }
+        log.info("Checkout order created, orderId={} customerId={} restaurantId={} itemCount={}",
+                savedOrder.getId(), customer.getId(), restaurant.getId(), items.size());
         return savedOrder;
     }
 
@@ -128,6 +135,7 @@ public class OrderService {
         List<Order> history = orderRepository.findVisibleHistoryByCustomerId(customerId);
         history.forEach(order -> order.setHiddenFromHistory(true));
         orderRepository.saveAll(history);
+        log.info("Order history hidden, customerId={} orderCount={}", customerId, history.size());
         return history.stream().map(Order::getId).toList();
     }
 
@@ -174,7 +182,9 @@ public class OrderService {
         order.setCourierUserId(courierUserId);
         order.setCourierName(courierName);
         order.setUpdatedAt(LocalDateTime.now());
-        return orderRepository.save(order);
+        Order assignedOrder = orderRepository.save(order);
+        log.info("Courier assigned, orderId={} courierUserId={}", orderId, courierUserId);
+        return assignedOrder;
     }
 
     @Transactional
@@ -211,8 +221,10 @@ public class OrderService {
         if (!valid) throw new IllegalStateException("Invalid delivery status transition");
         order.setStatus(newStatus);
         order.setUpdatedAt(LocalDateTime.now());
+        Order updatedOrder = orderRepository.save(order);
+        log.info("Order status changed, orderId={} from={} to={}", orderId, current, newStatus);
         
-        return orderRepository.save(order);
+        return updatedOrder;
     }
 
     public List<Order> getOrdersByStatus(OrderStatus status) {
@@ -250,6 +262,7 @@ public class OrderService {
             if (!courierAssigned && readyReached) {
                 assignScheduledCourier(order, now);
                 courierAssigned = true;
+                log.info("Scheduled delivery partner assigned, orderId={}", order.getId());
             }
 
             if (!courierAssigned && statusRank(due) > statusRank(OrderStatus.READY)) {
@@ -260,8 +273,11 @@ public class OrderService {
                 continue;
             }
             if (statusRank(due) > statusRank(order.getStatus())) {
+                OrderStatus previousStatus = order.getStatus();
                 order.setStatus(due);
                 order.setUpdatedAt(now);
+                log.info("Order status advanced by schedule, orderId={} from={} to={}",
+                        order.getId(), previousStatus, due);
             }
         }
     }
@@ -307,6 +323,7 @@ public class OrderService {
                 .orElseThrow(() -> new RuntimeException("Order not found"));
 
         if (order.getStatus() == OrderStatus.CANCELLED) {
+            log.info("Order cancellation was already applied, orderId={}", orderId);
             return;
         }
         if (order.getStatus() == OrderStatus.DELIVERED) {
@@ -321,5 +338,6 @@ public class OrderService {
         order.setStatus(OrderStatus.CANCELLED);
         order.setUpdatedAt(LocalDateTime.now());
         orderRepository.save(order);
+        log.info("Order cancelled, orderId={}", orderId);
     }
 }

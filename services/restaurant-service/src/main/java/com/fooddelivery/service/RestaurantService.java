@@ -3,6 +3,8 @@ package com.fooddelivery.service;
 import com.fooddelivery.model.Restaurant;
 import com.fooddelivery.repository.DishRepository;
 import com.fooddelivery.repository.RestaurantRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -12,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class RestaurantService {
+    private static final Logger log = LoggerFactory.getLogger(RestaurantService.class);
+
     private final RestaurantRepository restaurantRepository;
     private final DishRepository dishRepository;
 
@@ -43,7 +47,9 @@ public class RestaurantService {
 
     public Restaurant createRestaurant(Restaurant restaurant) {
         restaurant.setActive(true);
-        return restaurantRepository.save(restaurant);
+        Restaurant savedRestaurant = restaurantRepository.save(restaurant);
+        log.info("Restaurant created, restaurantId={}", savedRestaurant.getId());
+        return savedRestaurant;
     }
 
     public Restaurant updateRestaurant(Long id, Restaurant restaurant) {
@@ -61,11 +67,14 @@ public class RestaurantService {
         existing.setClosingTime(restaurant.getClosingTime());
         existing.setActive(restaurant.isActive());
         
-        return restaurantRepository.save(existing);
+        Restaurant savedRestaurant = restaurantRepository.save(existing);
+        log.info("Restaurant updated, restaurantId={}", savedRestaurant.getId());
+        return savedRestaurant;
     }
 
     public void deleteRestaurant(Long id) {
         restaurantRepository.deleteById(id);
+        log.info("Restaurant deleted, restaurantId={}", id);
     }
 
     public Restaurant toggleAvailability(Long id) {
@@ -73,6 +82,9 @@ public class RestaurantService {
                 .orElseThrow(() -> new RuntimeException("Restaurant not found"));
         
         restaurant.setActive(!restaurant.isActive());
-        return restaurantRepository.save(restaurant);
+        Restaurant savedRestaurant = restaurantRepository.save(restaurant);
+        log.info("Restaurant availability changed, restaurantId={} active={}",
+                savedRestaurant.getId(), savedRestaurant.isActive());
+        return savedRestaurant;
     }
 }

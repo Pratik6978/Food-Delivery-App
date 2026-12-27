@@ -7,6 +7,8 @@ import com.fooddelivery.controller.PasswordResetCompletionRequest;
 import com.fooddelivery.model.User;
 import com.fooddelivery.repository.UserRepository;
 import com.fooddelivery.security.JwtTokenProvider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,6 +27,8 @@ import java.util.concurrent.ConcurrentMap;
 
 @Service
 public class OtpService {
+    private static final Logger log = LoggerFactory.getLogger(OtpService.class);
+
     private static final Duration OTP_LIFETIME = Duration.ofMinutes(5);
     private static final Duration REQUEST_COOLDOWN = Duration.ofSeconds(30);
     private static final int MAX_ATTEMPTS = 5;
@@ -111,6 +115,7 @@ public class OtpService {
                 throw exception;
             }
         }
+        log.info("OTP challenge issued, purpose={} channel={}", purpose, channel);
 
         return new OtpChallengeResponse(challengeId,
                 demoCodeInResponse
@@ -126,7 +131,9 @@ public class OtpService {
         User user = userRepository.findById(pending.userId)
                 .filter(account -> Boolean.TRUE.equals(account.isActive()))
                 .orElseThrow(OtpService::invalidOtp);
-        return Map.of("token", jwtTokenProvider.generateTokenForUsername(user.getEmail()));
+        String token = jwtTokenProvider.generateTokenForUsername(user.getEmail());
+        log.info("OTP verified, userId={}", user.getId());
+        return Map.of("token", token);
     }
 
     public void resetPassword(PasswordResetCompletionRequest request) {
@@ -138,6 +145,7 @@ public class OtpService {
                 .orElseThrow(OtpService::invalidOtp);
         user.setPassword(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
+        log.info("Password reset completed, userId={}", user.getId());
     }
 
     private PendingOtp consumeChallenge(String challengeId, String code, ChallengePurpose purpose) {

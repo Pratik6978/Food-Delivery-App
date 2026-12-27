@@ -5,6 +5,8 @@ import javax.sql.DataSource;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.io.ClassPathResource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.DatabasePopulatorUtils;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -14,6 +16,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class RestaurantDataInitializer implements ApplicationRunner {
+    private static final Logger log = LoggerFactory.getLogger(RestaurantDataInitializer.class);
+
     private final JdbcTemplate jdbcTemplate;
     private final DataSource dataSource;
     private final TransactionTemplate transactionTemplate;
@@ -37,6 +41,7 @@ public class RestaurantDataInitializer implements ApplicationRunner {
                 ResourceDatabasePopulator populator =
                         new ResourceDatabasePopulator(new ClassPathResource("data.sql"));
                 DatabasePopulatorUtils.execute(populator, dataSource);
+                log.info("Seeded demo restaurant, menu, and dish data");
             }
         });
     }

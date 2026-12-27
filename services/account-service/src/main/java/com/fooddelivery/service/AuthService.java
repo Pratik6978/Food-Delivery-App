@@ -3,6 +3,8 @@ package com.fooddelivery.service;
 import com.fooddelivery.model.User;
 import com.fooddelivery.repository.UserRepository;
 import com.fooddelivery.security.JwtTokenProvider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.AuthenticationException;
@@ -20,6 +22,8 @@ import java.util.Locale;
 
 @Service
 public class AuthService {
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
     private final AuthenticationManager authenticationManager;
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
@@ -42,6 +46,7 @@ public class AuthService {
                 new UsernamePasswordAuthenticationToken(user.getEmail(), password));
         
         String token = jwtTokenProvider.generateToken(authentication);
+        log.info("User authenticated successfully, userId={}", user.getId());
         
         Map<String, String> response = new HashMap<>();
         response.put("token", token);

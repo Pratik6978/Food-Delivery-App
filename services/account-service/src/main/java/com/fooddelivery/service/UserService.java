@@ -2,6 +2,8 @@ package com.fooddelivery.service;
 
 import com.fooddelivery.model.User;
 import com.fooddelivery.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -14,6 +16,8 @@ import java.util.UUID;
 
 @Service
 public class UserService implements UserDetailsService {
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -36,7 +40,9 @@ public class UserService implements UserDetailsService {
         user.setRole(com.fooddelivery.model.UserRole.CUSTOMER);
         user.setActive(true);
         
-        return userRepository.save(user);
+        User savedUser = userRepository.save(user);
+        log.info("Customer account registered, userId={}", savedUser.getId());
+        return savedUser;
     }
 
     public User registerRestaurantAdmin(User user) {
@@ -52,7 +58,9 @@ public class UserService implements UserDetailsService {
         user.setRole(com.fooddelivery.model.UserRole.RESTAURANT_ADMIN);
         user.setActive(true);
         
-        return userRepository.save(user);
+        User savedUser = userRepository.save(user);
+        log.info("Restaurant admin account registered, userId={}", savedUser.getId());
+        return savedUser;
     }
 
     public Optional<User> getUserById(Long id) {
@@ -78,7 +86,9 @@ public class UserService implements UserDetailsService {
         existing.setAddress(user.getAddress());
         existing.setAvatar(user.getAvatar());
         
-        return userRepository.save(existing);
+        User savedUser = userRepository.save(existing);
+        log.info("User profile updated, userId={}", savedUser.getId());
+        return savedUser;
     }
 
     public void anonymizeAccount(User user) {
@@ -92,6 +102,7 @@ public class UserService implements UserDetailsService {
         user.setAvatar(null);
         user.setActive(false);
         userRepository.save(user);
+        log.info("User account anonymized, userId={}", user.getId());
     }
 
     public User toggleUserActive(Long id) {
@@ -99,7 +110,10 @@ public class UserService implements UserDetailsService {
                 .orElseThrow(() -> new RuntimeException("User not found"));
         
         user.setActive(!user.isActive());
-        return userRepository.save(user);
+        User savedUser = userRepository.save(user);
+        log.info("User account active status changed, userId={} active={}",
+                savedUser.getId(), savedUser.isActive());
+        return savedUser;
     }
 
     @Override

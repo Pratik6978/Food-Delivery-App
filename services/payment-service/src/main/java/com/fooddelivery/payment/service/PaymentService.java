@@ -12,6 +12,8 @@ import com.fooddelivery.payment.model.WalletTransactionType;
 import com.fooddelivery.payment.repository.PaymentRepository;
 import com.fooddelivery.payment.repository.WalletRepository;
 import com.fooddelivery.payment.repository.WalletTransactionRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -22,6 +24,8 @@ import java.util.UUID;
 
 @Service
 public class PaymentService {
+    private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
+
     private final PaymentRepository paymentRepository;
     private final WalletRepository walletRepository;
     private final WalletTransactionRepository walletTransactionRepository;
@@ -46,7 +50,11 @@ public class PaymentService {
                     .filter(payment -> "WALLET".equals(payment.getMethod())
                             && payment.getStatus() == PaymentStatus.SUCCEEDED)
                     .findFirst();
-            if (existing.isPresent()) return existing.get();
+            if (existing.isPresent()) {
+                log.info("Reusing wallet payment, orderId={} customerId={}",
+                        request.orderId(), request.customerId());
+                return existing.get();
+            }
 
             Wallet wallet = getOrCreateLockedWallet(request.customerId());
             if (wallet.getBalance().compareTo(amount) < 0) {
@@ -70,13 +78,21 @@ public class PaymentService {
         } else {
             payment.setStatus(PaymentStatus.PENDING);
         }
-        return paymentRepository.save(payment);
+        Payment savedPayment = paymentRepository.save(payment);
+        log.info("Payment created, paymentId={} orderId={} customerId={} method={} status={}",
+                savedPayment.getId(), savedPayment.getOrderId(), savedPayment.getCustomerId(),
+                savedPayment.getMethod(), savedPayment.getStatus());
+        return savedPayment;
     }
 
     @Transactional
     public WalletSummary getWallet(Long customerId) {
         Wallet wallet = walletRepository.findByCustomerId(customerId)
-                .orElseGet(() -> walletRepository.save(new Wallet(customerId)));
+                .orElseGet(() -> {
+                    Wallet createdWallet = walletRepository.save(new Wallet(customerId));
+                    log.info("Wallet created, customerId={}", customerId);
+                    return createdWallet;
+                });
         List<WalletTransactionView> transactions = walletTransactionRepository
                 .findTop20ByCustomerIdOrderByCreatedAtDesc(customerId)
                 .stream()
@@ -93,6 +109,7 @@ public class PaymentService {
         String reference = "ORDER_REFUND:" + orderId;
         Optional<WalletTransaction> previousRefund = walletTransactionRepository.findByReference(reference);
         if (previousRefund.isPresent()) {
+            log.info("Refund already recorded, orderId={} customerId={}", orderId, customerId);
             return new RefundReceipt(previousRefund.get().getAmount(), wallet.getBalance());
         }
 
@@ -106,6 +123,7 @@ public class PaymentService {
                     .filter(payment -> payment.getStatus() == PaymentStatus.PENDING)
                     .forEach(payment -> payment.setStatus(PaymentStatus.CANCELLED));
             paymentRepository.saveAll(payments);
+            log.info("No refundable payment found, orderId={} customerId={}", orderId, customerId);
             return new RefundReceipt(BigDecimal.ZERO.setScale(2), wallet.getBalance());
         }
 
@@ -120,6 +138,8 @@ public class PaymentService {
                 customerId, orderId, WalletTransactionType.CREDIT, amount, reference,
                 "Refund for order #" + orderId));
         paymentRepository.saveAll(payments);
+        log.info("Refund credited to wallet, paymentId={} orderId={} customerId={}",
+                payment.getId(), orderId, customerId);
         return new RefundReceipt(amount, wallet.getBalance());
     }
 
@@ -131,7 +151,10 @@ public class PaymentService {
         }
         payment.setStatus(PaymentStatus.SUCCEEDED);
         payment.setProviderReference("DEMO-" + UUID.randomUUID());
-        return paymentRepository.save(payment);
+        Payment completedPayment = paymentRepository.save(payment);
+        log.info("Demo payment completed, paymentId={} orderId={} customerId={}",
+                completedPayment.getId(), completedPayment.getOrderId(), completedPayment.getCustomerId());
+        return completedPayment;
     }
 
     @Transactional(readOnly = true)
@@ -152,7 +175,11 @@ public class PaymentService {
 
     private Wallet getOrCreateLockedWallet(Long customerId) {
         return walletRepository.findLockedByCustomerId(customerId)
-                .orElseGet(() -> walletRepository.saveAndFlush(new Wallet(customerId)));
+                .orElseGet(() -> {
+                    Wallet createdWallet = walletRepository.saveAndFlush(new Wallet(customerId));
+                    log.info("Wallet created, customerId={}", customerId);
+                    return createdWallet;
+                });
     }
 
     public static class PaymentNotFoundException extends RuntimeException {
