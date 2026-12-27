@@ -120,7 +120,13 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     ports:
-      - "${APP_PORT:-3000}:80"
+      - "${APP_PORT:-3000}:10000"
+    environment:
+      PORT: 10000
+      ACCOUNT_SERVICE_URL: http://account-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
+      PAYMENT_SERVICE_URL: http://payment-service:8085
+      RESTAURANT_SERVICE_URL: http://restaurant-service:8081
     depends_on:
       - restaurant-service
       - account-service

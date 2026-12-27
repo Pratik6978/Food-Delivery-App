@@ -11,6 +11,11 @@ FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 ARG SERVICE_MODULE
 ARG SERVICE_ARTIFACT
+RUN if [ "${SERVICE_ARTIFACT}" = "restaurant-service" ]; then apk add --no-cache postgresql-client; fi
 COPY --from=build "/workspace/${SERVICE_MODULE}/target/${SERVICE_ARTIFACT}-1.0.0.jar" app.jar
-EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+COPY --from=build /workspace/services/restaurant-service/src/main/resources/data.sql /app/seed-restaurants.sql
+COPY docker-entrypoint-backend.sh /usr/local/bin/food-delivery-entrypoint
+COPY seed-demo.sh /app/seed-demo.sh
+RUN chmod +x /usr/local/bin/food-delivery-entrypoint /app/seed-demo.sh
+EXPOSE 10000
+ENTRYPOINT ["/usr/local/bin/food-delivery-entrypoint"]

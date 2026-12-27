@@ -1,0 +1,209 @@
+services:
+  - type: web
+    name: food-delivery-restaurant-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.backend
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    initialDeployHook: /app/seed-demo.sh
+    envVars:
+      - key: SERVICE_MODULE
+        value: services/restaurant-service
+      - key: SERVICE_ARTIFACT
+        value: restaurant-service
+      - key: SERVER_PORT
+        value: "10000"
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "3"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: food-delivery-db
+          property: connectionString
+      - key: DATABASE_USER
+        fromDatabase:
+          name: food-delivery-db
+          property: user
+      - key: DATABASE_PASSWORD
+        fromDatabase:
+          name: food-delivery-db
+          property: password
+
+  - type: web
+    name: food-delivery-account-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.backend
+    dockerContext: .
+    envVars:
+      - key: SERVICE_MODULE
+        value: services/account-service
+      - key: SERVICE_ARTIFACT
+        value: account-service
+      - key: SERVER_PORT
+        value: "10000"
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "3"
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: JWT_SECRET
+        generateValue: true
+      - key: APP_AUTH_OTP_DEMO_CODE_IN_RESPONSE
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: food-delivery-db
+          property: connectionString
+      - key: DATABASE_USER
+        fromDatabase:
+          name: food-delivery-db
+          property: user
+      - key: DATABASE_PASSWORD
+        fromDatabase:
+          name: food-delivery-db
+          property: password
+
+  - type: web
+    name: food-delivery-order-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.backend
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SERVICE_MODULE
+        value: services/order-service
+      - key: SERVICE_ARTIFACT
+        value: order-service
+      - key: SERVER_PORT
+        value: "10000"
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "3"
+      - key: ACCOUNT_SERVICE_URL
+        fromService:
+          name: food-delivery-account-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: DATABASE_URL
+        fromDatabase:
+          name: food-delivery-db
+          property: connectionString
+      - key: DATABASE_USER
+        fromDatabase:
+          name: food-delivery-db
+          property: user
+      - key: DATABASE_PASSWORD
+        fromDatabase:
+          name: food-delivery-db
+          property: password
+
+  - type: web
+    name: food-delivery-delivery-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.backend
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SERVICE_MODULE
+        value: services/delivery-service
+      - key: SERVICE_ARTIFACT
+        value: delivery-service
+      - key: SERVER_PORT
+        value: "10000"
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "3"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: food-delivery-db
+          property: connectionString
+      - key: DATABASE_USER
+        fromDatabase:
+          name: food-delivery-db
+          property: user
+      - key: DATABASE_PASSWORD
+        fromDatabase:
+          name: food-delivery-db
+          property: password
+
+  - type: web
+    name: food-delivery-payment-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.backend
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SERVICE_MODULE
+        value: services/payment-service
+      - key: SERVICE_ARTIFACT
+        value: payment-service
+      - key: SERVER_PORT
+        value: "10000"
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "3"
+      - key: ACCOUNT_SERVICE_URL
+        fromService:
+          name: food-delivery-account-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: ORDER_SERVICE_URL
+        fromService:
+          name: food-delivery-order-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: DATABASE_URL
+        fromDatabase:
+          name: food-delivery-db
+          property: connectionString
+      - key: DATABASE_USER
+        fromDatabase:
+          name: food-delivery-db
+          property: user
+      - key: DATABASE_PASSWORD
+        fromDatabase:
+          name: food-delivery-db
+          property: password
+
+  - type: web
+    name: food-delivery-web
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    healthCheckPath: /
+    envVars:
+      - key: ACCOUNT_SERVICE_URL
+        fromService:
+          name: food-delivery-account-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: ORDER_SERVICE_URL
+        fromService:
+          name: food-delivery-order-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: PAYMENT_SERVICE_URL
+        fromService:
+          name: food-delivery-payment-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: RESTAURANT_SERVICE_URL
+        fromService:
+          name: food-delivery-restaurant-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+databases:
+  - name: food-delivery-db
+    plan: free
+    region: singapore
+    databaseName: food_delivery
+    user: food_delivery
+    postgresMajorVersion: "15"
