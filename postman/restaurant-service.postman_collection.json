@@ -1,0 +1,328 @@
+{
+  "info": {
+    "name": "Food Delivery - Restaurant Service",
+    "description": "API collection for Restaurant Service endpoints",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081/api/v1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Restaurants",
+      "item": [
+        {
+          "name": "Get All Restaurants",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/restaurants",
+              "host": ["{{baseUrl}}"],
+              "path": ["restaurants"]
+            },
+            "description": "Get all active restaurants"
+          }
+        },
+        {
+          "name": "Get Restaurant by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/restaurants/:id",
+              "host": ["{{baseUrl}}"],
+              "path": ["restaurants", ":id"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Get a specific restaurant by ID"
+          }
+        },
+        {
+          "name": "Get Restaurants by Cuisine",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/restaurants/cuisine/:cuisine",
+              "host": ["{{baseUrl}}"],
+              "path": ["restaurants", "cuisine", ":cuisine"],
+              "variable": [
+                {
+                  "key": "cuisine",
+                  "value": "Indian"
+                }
+              ]
+            },
+            "description": "Get restaurants filtered by cuisine type"
+          }
+        },
+        {
+          "name": "Create Restaurant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Restaurant\",\n  \"description\": \"Test description\",\n  \"cuisine\": \"Italian\",\n  \"address\": \"123 Test Street\",\n  \"phone\": \"555-1234\",\n  \"email\": \"test@example.com\",\n  \"logo\": \"test.jpg\",\n  \"openingTime\": \"10:00:00\",\n  \"closingTime\": \"22:00:00\",\n  \"active\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/restaurants",
+              "host": ["{{baseUrl}}"],
+              "path": ["restaurants"]
+            },
+            "description": "Create a new restaurant"
+          }
+        },
+        {
+          "name": "Update Restaurant",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Restaurant\",\n  \"description\": \"Updated description\",\n  \"cuisine\": \"Italian\",\n  \"address\": \"123 Test Street\",\n  \"phone\": \"555-1234\",\n  \"email\": \"test@example.com\",\n  \"logo\": \"test.jpg\",\n  \"openingTime\": \"10:00:00\",\n  \"closingTime\": \"22:00:00\",\n  \"active\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/restaurants/:id",
+              "host": ["{{baseUrl}}"],
+              "path": ["restaurants", ":id"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Update an existing restaurant"
+          }
+        },
+        {
+          "name": "Toggle Restaurant Availability",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/restaurants/:id/toggle",
+              "host": ["{{baseUrl}}"],
+              "path": ["restaurants", ":id", "toggle"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Toggle restaurant active/inactive status"
+          }
+        },
+        {
+          "name": "Delete Restaurant",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/restaurants/:id",
+              "host": ["{{baseUrl}}"],
+              "path": ["restaurants", ":id"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Delete a restaurant"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Menus",
+      "item": [
+        {
+          "name": "Get Menus by Restaurant",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/menus/restaurant/:restaurantId",
+              "host": ["{{baseUrl}}"],
+              "path": ["menus", "restaurant", ":restaurantId"],
+              "variable": [
+                {
+                  "key": "restaurantId",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Get all menus for a restaurant"
+          }
+        },
+        {
+          "name": "Get Available Menus by Restaurant",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/menus/restaurant/:restaurantId/available",
+              "host": ["{{baseUrl}}"],
+              "path": ["menus", "restaurant", ":restaurantId", "available"],
+              "variable": [
+                {
+                  "key": "restaurantId",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Get only available menus for a restaurant"
+          }
+        },
+        {
+          "name": "Create Menu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Menu\",\n  \"description\": \"Test menu description\",\n  \"itemType\": \"STARTER\",\n  \"price\": 9.99,\n  \"available\": true,\n  \"restaurantId\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/menus",
+              "host": ["{{baseUrl}}"],
+              "path": ["menus"]
+            },
+            "description": "Create a new menu"
+          }
+        },
+        {
+          "name": "Toggle Menu Availability",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/menus/:id/toggle",
+              "host": ["{{baseUrl}}"],
+              "path": ["menus", ":id", "toggle"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Toggle menu available/unavailable status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dishes",
+      "item": [
+        {
+          "name": "Get Dishes by Menu",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/dishes/menu/:menuId",
+              "host": ["{{baseUrl}}"],
+              "path": ["dishes", "menu", ":menuId"],
+              "variable": [
+                {
+                  "key": "menuId",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Get all dishes in a menu"
+          }
+        },
+        {
+          "name": "Get Available Dishes by Menu",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/dishes/menu/:menuId/available",
+              "host": ["{{baseUrl}}"],
+              "path": ["dishes", "menu", ":menuId", "available"],
+              "variable": [
+                {
+                  "key": "menuId",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Get only available dishes in a menu"
+          }
+        },
+        {
+          "name": "Create Dish",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Dish\",\n  \"description\": \"Test dish description\",\n  \"price\": 14.99,\n  \"available\": true,\n  \"menuId\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/dishes",
+              "host": ["{{baseUrl}}"],
+              "path": ["dishes"]
+            },
+            "description": "Create a new dish"
+          }
+        },
+        {
+          "name": "Toggle Dish Availability",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/dishes/:id/toggle",
+              "host": ["{{baseUrl}}"],
+              "path": ["dishes", ":id", "toggle"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Toggle dish available/unavailable status"
+          }
+        }
+      ]
+    }
+  ]
+}

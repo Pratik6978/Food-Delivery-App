@@ -1,0 +1,133 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  restaurant-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args:
+        SERVICE_MODULE: services/restaurant-service
+        SERVICE_ARTIFACT: restaurant-service
+    environment: &database
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      SERVER_PORT: 8081
+    expose:
+      - "8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  account-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args:
+        SERVICE_MODULE: services/account-service
+        SERVICE_ARTIFACT: account-service
+    environment:
+      <<: *database
+      SERVER_PORT: 8082
+      SPRING_PROFILES_ACTIVE: prod
+      JWT_SECRET: ${JWT_SECRET:?Set a strong JWT_SECRET in .env}
+      APP_AUTH_OTP_DEMO_CODE_IN_RESPONSE: ${OTP_DEMO_CODE_IN_RESPONSE:-false}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      OTP_EMAIL_FROM: ${OTP_EMAIL_FROM:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
+    expose:
+      - "8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  order-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args:
+        SERVICE_MODULE: services/order-service
+        SERVICE_ARTIFACT: order-service
+    environment:
+      <<: *database
+      SERVER_PORT: 8083
+      ACCOUNT_SERVICE_URL: http://account-service:8082
+    expose:
+      - "8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  delivery-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args:
+        SERVICE_MODULE: services/delivery-service
+        SERVICE_ARTIFACT: delivery-service
+    environment:
+      <<: *database
+      SERVER_PORT: 8084
+    expose:
+      - "8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args:
+        SERVICE_MODULE: services/payment-service
+        SERVICE_ARTIFACT: payment-service
+    environment:
+      <<: *database
+      SERVER_PORT: 8085
+      ACCOUNT_SERVICE_URL: http://account-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
+    expose:
+      - "8085"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "${APP_PORT:-3000}:80"
+    depends_on:
+      - restaurant-service
+      - account-service
+      - order-service
+      - delivery-service
+      - payment-service
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

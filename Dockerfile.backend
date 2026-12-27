@@ -1,0 +1,16 @@
+FROM maven:3.9-eclipse-temurin-21-alpine AS build
+WORKDIR /workspace
+
+ARG SERVICE_MODULE
+COPY pom.xml .
+COPY services ./services
+RUN mvn --batch-mode --no-transfer-progress -f pom.xml \
+    -pl "${SERVICE_MODULE}" -am -DskipTests package
+
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+ARG SERVICE_MODULE
+ARG SERVICE_ARTIFACT
+COPY --from=build "/workspace/${SERVICE_MODULE}/target/${SERVICE_ARTIFACT}-1.0.0.jar" app.jar
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]

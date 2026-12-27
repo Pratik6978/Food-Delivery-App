@@ -1,0 +1,180 @@
+{
+  "info": {
+    "name": "Food Delivery - Delivery Service",
+    "description": "API collection for Delivery Service endpoints",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8084/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Deliveries",
+      "item": [
+        {
+          "name": "Create Delivery",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": 1,\n  \"courierId\": 3\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/deliveries",
+              "host": ["{{baseUrl}}"],
+              "path": ["deliveries"]
+            },
+            "description": "Create a new delivery assignment"
+          }
+        },
+        {
+          "name": "Get Deliveries by Courier",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/deliveries/courier/:courierId",
+              "host": ["{{baseUrl}}"],
+              "path": ["deliveries", "courier", ":courierId"],
+              "variable": [
+                {
+                  "key": "courierId",
+                  "value": "3"
+                }
+              ]
+            },
+            "description": "Get all deliveries assigned to a courier"
+          }
+        },
+        {
+          "name": "Get Delivery by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/deliveries/:deliveryId",
+              "host": ["{{baseUrl}}"],
+              "path": ["deliveries", ":deliveryId"],
+              "variable": [
+                {
+                  "key": "deliveryId",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Get a specific delivery by ID"
+          }
+        },
+        {
+          "name": "Update Delivery Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ASSIGNED\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/deliveries/:deliveryId/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["deliveries", ":deliveryId", "status"],
+              "variable": [
+                {
+                  "key": "deliveryId",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Update delivery status (PENDING, ASSIGNED, IN_TRANSIT, DELIVERED, CANCELLED)"
+          }
+        },
+        {
+          "name": "Get Deliveries by Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/deliveries/status/:status",
+              "host": ["{{baseUrl}}"],
+              "path": ["deliveries", "status", ":status"],
+              "variable": [
+                {
+                  "key": "status",
+                  "value": "PENDING"
+                }
+              ]
+            },
+            "description": "Get all deliveries with a specific status"
+          }
+        },
+        {
+          "name": "Cancel Delivery",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/deliveries/:deliveryId/cancel",
+              "host": ["{{baseUrl}}"],
+              "path": ["deliveries", ":deliveryId", "cancel"],
+              "variable": [
+                {
+                  "key": "deliveryId",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Cancel a delivery"
+          }
+        }
+      ]
+    }
+  ]
+}
