@@ -7,7 +7,7 @@
 3. Review the resources from `render.yaml` and click **Apply**. Render builds the services and creates the database.
 4. When the `food-delivery-web` service is live, open its `onrender.com` URL from the Render dashboard and share that link. No domain purchase is needed.
 
-This is a public demo configuration: the OTP is returned by the API instead of being sent by email/SMS, and payments are simulated. Do not use real personal, payment, or other sensitive data. Free Render web services sleep after 15 minutes without traffic and can take about a minute to wake. The free instance-hour allowance is shared across the workspace (750 hours per month). Free PostgreSQL is limited to 1 GB and expires 30 days after creation; export anything you need before it expires.
+The restaurant service seeds the demo restaurants on startup when the restaurant table is empty. This is a public demo configuration: the OTP is returned by the API instead of being sent by email/SMS, and payments are simulated. Do not use real personal, payment, or other sensitive data. Free Render web services sleep after 15 minutes without traffic and can take about a minute to wake. The free instance-hour allowance is shared across the workspace (750 hours per month). Free PostgreSQL is limited to 1 GB and expires 30 days after creation; export anything you need before it expires.
 
 ## Run with Docker Compose
 
