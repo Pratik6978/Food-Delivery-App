@@ -187,7 +187,8 @@ public class OrderController {
         return new OrderTrackingView(order.getId(), order.getStatus(), order.getRestaurant().getId(),
                 order.getRestaurant().getName(), order.getRestaurant().getAddress(),
                 order.getRestaurant().getLatitude(), order.getRestaurant().getLongitude(),
-                order.getDeliveryAddress(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(),
+                order.getDeliveryAddress(), order.getDeliveryLatitude(), order.getDeliveryLongitude(),
+                order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(),
                 order.getEtaMinutes(), order.getCreatedAt().plusMinutes(order.getEtaMinutes() == null ? 45 : order.getEtaMinutes()),
                 order.getCourierName(), order.getCourierUserId() != null
                         || (order.getCourierName() != null && !order.getCourierName().isBlank()),

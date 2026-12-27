@@ -53,6 +53,12 @@ public class Order {
     @Column(name = "courier_location_updated_at")
     private LocalDateTime courierLocationUpdatedAt;
 
+    @Column(name = "delivery_latitude")
+    private Double deliveryLatitude;
+
+    @Column(name = "delivery_longitude")
+    private Double deliveryLongitude;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -193,6 +199,10 @@ public class Order {
     public void setCourierUserId(Long courierUserId) { this.courierUserId = courierUserId; }
     public LocalDateTime getCourierLocationUpdatedAt() { return courierLocationUpdatedAt; }
     public void setCourierLocationUpdatedAt(LocalDateTime courierLocationUpdatedAt) { this.courierLocationUpdatedAt = courierLocationUpdatedAt; }
+    public Double getDeliveryLatitude() { return deliveryLatitude; }
+    public void setDeliveryLatitude(Double deliveryLatitude) { this.deliveryLatitude = deliveryLatitude; }
+    public Double getDeliveryLongitude() { return deliveryLongitude; }
+    public void setDeliveryLongitude(Double deliveryLongitude) { this.deliveryLongitude = deliveryLongitude; }
 
     public LocalDateTime getCreatedAt() {
         return createdAt;

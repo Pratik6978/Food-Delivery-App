@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useLocation } from '../contexts/LocationContext'
 import { dishImage } from '../utils/foodImages'
 import AutoScrollAlert from '../components/AutoScrollAlert'
+import { loadSavedAddresses, readSavedAddressCache, type SavedAddress } from '../api/savedAddresses'
 
 const money = (amount: number) => `₹${amount.toFixed(2)}`
 const PAYMENT_API = '/api/v1/payments'
@@ -20,11 +21,10 @@ type Payment = {
   providerReference?: string
 }
 type WalletSummary = { balance: number }
-type SavedAddress = { id: string; label: string; line1: string; line2: string; area: string; city: string; state: string; postalCode: string; isDefault: boolean; latitude?: number; longitude?: number }
 const savedAddressText = (a: SavedAddress) => [a.line1, a.line2, a.area, a.city, a.state, a.postalCode].filter(Boolean).join(', ')
 export default function Cart() {
   const navigate = useNavigate()
-  const { cart, updateQuantity, removeFromCart, clearCart, total } = useCart()
+  const { cart, updateQuantity, removeFromCart, clearCart, total, syncError, syncing: cartSyncing } = useCart()
   const { user, token } = useAuth()
   const { location } = useLocation()
   const [payment, setPayment] = useState<Payment | null>(null)
@@ -32,8 +32,10 @@ export default function Cart() {
   const [deliveryAddress, setDeliveryAddress] = useState('')
   const [savedDeliveryAddress, setSavedDeliveryAddress] = useState('')
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([])
+  const [addressError, setAddressError] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<'CARD' | 'UPI' | 'COD' | 'WALLET'>('CARD')
   const [walletBalance, setWalletBalance] = useState(0)
+  const [walletError, setWalletError] = useState('')
   const [cardDetails, setCardDetails] = useState({ number: '', name: '', expiry: '', cvv: '' })
   const [upiApp, setUpiApp] = useState('Google Pay')
   const [paymentError, setPaymentError] = useState('')
@@ -44,25 +46,57 @@ export default function Cart() {
   const grandTotal = total + gst + deliveryFee + platformFee
 
   useEffect(() => {
-    if (!user) return
-    const addressBook = localStorage.getItem(`saved-addresses-${user.id}`)
-    if (addressBook) {
-      const entries = JSON.parse(addressBook) as SavedAddress[]
-      setSavedAddresses(entries)
-      const preferred = entries.find(item => item.isDefault) || entries[0]
-      if (preferred) {
-        setSavedDeliveryAddress(savedAddressText(preferred))
-        setDeliveryAddress(savedAddressText(preferred))
-      }
+    if (!user || !token) return
+    let active = true
+    const refresh = () => loadSavedAddresses(user.id, token)
+      .then(entries => {
+        if (!active) return
+        setSavedAddresses(entries)
+        setAddressError('')
+        const preferred = entries.find(item => item.isDefault) || entries[0]
+        const preferredText = preferred ? savedAddressText(preferred) : ''
+        setSavedDeliveryAddress(current => entries.some(item => savedAddressText(item) === current) ? current : preferredText)
+        setDeliveryAddress(current => entries.some(item => savedAddressText(item) === current) ? current : preferredText)
+      })
+      .catch(() => {
+        if (active) {
+          setSavedAddresses(readSavedAddressCache(user.id))
+          setAddressError('Saved addresses could not sync. Manage or retry them from your address book.')
+        }
+      })
+    const onFocus = () => { void refresh() }
+    void refresh()
+    const timer = window.setInterval(() => { void refresh() }, 15_000)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
     }
-  }, [user?.id, user?.address])
+  }, [user?.id, token])
 
   useEffect(() => {
     if (!user || !token) return
-    axios.get<WalletSummary>(`${PAYMENT_API}/wallet/${user.id}`, {
+    let active = true
+    const refresh = () => axios.get<WalletSummary>(`${PAYMENT_API}/wallet/${user.id}`, {
       headers: { Authorization: `Bearer ${token}` }
-    }).then(response => setWalletBalance(Number(response.data.balance)))
-      .catch(error => console.error('Could not load wallet balance:', error))
+    }).then(response => {
+      if (active) {
+        setWalletBalance(Number(response.data.balance))
+        setWalletError('')
+      }
+    }).catch(() => {
+      if (active) setWalletError('Wallet balance is temporarily unavailable.')
+    })
+    const onFocus = () => { void refresh() }
+    void refresh()
+    const timer = window.setInterval(() => { void refresh() }, 15_000)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+    }
   }, [user?.id, token])
 
   async function startDemoPayment() {
@@ -86,6 +120,8 @@ export default function Cart() {
           customerId: user.id,
           restaurantId: cart[0].restaurantId,
           deliveryAddress: savedAddressText(selected),
+          deliveryLatitude: selected.latitude ?? location.latitude,
+          deliveryLongitude: selected.longitude ?? location.longitude,
           items: cart.map(item => ({ dishId: item.id, quantity: item.quantity }))
         }, { headers: { Authorization: `Bearer ${token}` } })
         order = orderResponse.data
@@ -156,7 +192,7 @@ export default function Cart() {
   }
 
   if (cart.length === 0) {
-    return <main className="section-shell flex min-h-[70vh] items-center justify-center py-14"><div className="surface-card w-full max-w-2xl p-8 text-center sm:p-12"><div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-100 text-3xl text-[#c83f26]">🛍</div><p className="eyebrow">Ready when you are</p><h1 className="mt-2 text-3xl font-extrabold">Your cart is empty</h1><p className="mt-3 text-slate-600">Add a few dishes from a restaurant and your order total will show up here.</p><Link to="/restaurants" className="btn-primary mt-7">Explore restaurants</Link></div></main>
+    return <main className="section-shell flex min-h-[70vh] items-center justify-center py-14"><div className="surface-card w-full max-w-2xl p-8 text-center sm:p-12"><div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-100 text-3xl text-[#c83f26]">🛍</div><p className="eyebrow">Ready when you are</p><h1 className="mt-2 text-3xl font-extrabold">{cartSyncing ? 'Syncing your cart' : 'Your cart is empty'}</h1><p className="mt-3 text-slate-600">{cartSyncing ? 'Checking for items saved to your account on another device…' : 'Add a few dishes from a restaurant and your order total will show up here.'}</p>{syncError && <AutoScrollAlert message={syncError} className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" />}<Link to="/restaurants" className="btn-primary mt-7">Explore restaurants</Link></div></main>
   }
 
   return (
@@ -168,6 +204,11 @@ export default function Cart() {
         </div>
 
         <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
+          {(syncError || addressError) && <div className="lg:col-span-2 space-y-2">
+            {syncError && <AutoScrollAlert message={syncError} className="rounded-lg bg-red-50 p-3 text-sm text-red-700" />}
+            {addressError && <AutoScrollAlert message={addressError} className="rounded-lg bg-red-50 p-3 text-sm text-red-700" />}
+          </div>}
+          {walletError && <div className="lg:col-span-2"><AutoScrollAlert message={walletError} className="rounded-lg bg-red-50 p-3 text-sm text-red-700" /></div>}
           <section className="surface-card px-5 sm:px-6">
             {cart.map(item => (
               <article key={item.id} className="flex flex-wrap items-center gap-4 border-b border-stone-100 py-5 last:border-b-0">

@@ -11,6 +11,8 @@ public record CheckoutOrderRequest(
         @NotNull Long customerId,
         @NotNull Long restaurantId,
         @NotBlank String deliveryAddress,
+        Double deliveryLatitude,
+        Double deliveryLongitude,
         @NotEmpty List<@Valid CheckoutItemRequest> items
 ) {
     public record CheckoutItemRequest(@NotNull Long dishId, @NotNull @Min(1) Integer quantity) {}

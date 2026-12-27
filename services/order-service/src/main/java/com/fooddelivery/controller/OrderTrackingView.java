@@ -13,6 +13,8 @@ public record OrderTrackingView(
         Double restaurantLatitude,
         Double restaurantLongitude,
         String deliveryAddress,
+        Double deliveryLatitude,
+        Double deliveryLongitude,
         BigDecimal total,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,

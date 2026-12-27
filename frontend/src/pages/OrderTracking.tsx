@@ -7,9 +7,9 @@ import OpenStreetMapDeliveryMap, { type MapPoint } from '../components/OpenStree
 import ConfirmDialog from '../components/ConfirmDialog'
 import AutoScrollAlert from '../components/AutoScrollAlert'
 
-type TrackingInfo = { restaurantId: number; restaurantName: string; deliveryAddress: string; total: number; paymentMethod: 'CARD' | 'UPI' | 'COD' | 'WALLET'; paymentApp?: string; etaMinutes: number; createdAt: string; deliveryLocation?: MapPoint }
+type TrackingInfo = { restaurantId: number; restaurantName: string; deliveryAddress: string; total: number; paymentMethod?: 'CARD' | 'UPI' | 'COD' | 'WALLET'; paymentApp?: string; etaMinutes: number; createdAt: string; deliveryLocation?: MapPoint }
 type RefundReceipt = { amountRefunded: number; walletBalance: number }
-type LiveOrder = { id: number; status: string; restaurantId: number; restaurantName: string; restaurantAddress: string; restaurantLatitude?: number; restaurantLongitude?: number; deliveryAddress: string; total: number; updatedAt: string; etaMinutes?: number; estimatedDeliveryAt?: string; courierName?: string; courierAssigned?: boolean; courierLatitude?: number; courierLongitude?: number; courierLocationUpdatedAt?: string }
+type LiveOrder = { id: number; status: string; restaurantId: number; restaurantName: string; restaurantAddress: string; restaurantLatitude?: number; restaurantLongitude?: number; deliveryAddress: string; deliveryLatitude?: number; deliveryLongitude?: number; total: number; createdAt: string; updatedAt: string; etaMinutes?: number; estimatedDeliveryAt?: string; courierName?: string; courierAssigned?: boolean; courierLatitude?: number; courierLongitude?: number; courierLocationUpdatedAt?: string }
 const stages = [
   { key: 'PLACED', title: 'Order placed', detail: 'The restaurant has received your order.', icon: '01' },
   { key: 'PREPARING', title: 'Preparing your order', detail: 'The kitchen is preparing your food.', icon: '02' },
@@ -78,7 +78,8 @@ export default function OrderTracking() {
   useEffect(() => {
     if (!id) return
     const saved = localStorage.getItem(`food-delivery-order-${id}`)
-    if (saved) setOrder(JSON.parse(saved) as TrackingInfo)
+    setOrder(saved ? JSON.parse(saved) as TrackingInfo : null)
+    setLive(null)
     const timer = window.setInterval(() => setNow(Date.now()), 5_000)
     return () => window.clearInterval(timer)
   }, [id])
@@ -89,7 +90,21 @@ export default function OrderTracking() {
     const refresh = async () => {
       try {
         const response = await axios.get<LiveOrder>(`/api/v1/orders/${id}/tracking`, { headers: { Authorization: `Bearer ${token}` } })
-        if (active) { setLive(response.data); setError('') }
+        if (active) {
+          setLive(response.data)
+          setOrder(current => current || {
+            restaurantId: response.data.restaurantId,
+            restaurantName: response.data.restaurantName,
+            deliveryAddress: response.data.deliveryAddress,
+            total: Number(response.data.total),
+            etaMinutes: response.data.etaMinutes ?? 45,
+            createdAt: response.data.createdAt,
+            deliveryLocation: response.data.deliveryLatitude != null && response.data.deliveryLongitude != null
+              ? { latitude: response.data.deliveryLatitude, longitude: response.data.deliveryLongitude }
+              : undefined
+          })
+          setError('')
+        }
       } catch (cause) {
         if (active) setError(axios.isAxiosError(cause) && cause.response?.status === 403 ? 'This order belongs to a different account.' : 'Could not refresh delivery status. Please try again shortly.')
       }
@@ -117,7 +132,7 @@ export default function OrderTracking() {
     return () => { active = false }
   }, [live?.status, live?.courierLatitude, live?.courierLongitude, live?.restaurantLatitude, live?.restaurantLongitude, destination?.latitude, destination?.longitude])
 
-  if (!order) return <main className="section-shell py-16"><section className="surface-card mx-auto max-w-xl p-10 text-center"><span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-100 text-2xl text-[#c83f26]">#</span><h1 className="mt-5 text-2xl font-extrabold">Order tracking unavailable</h1><p className="mt-2 text-slate-600">Open tracking from the order confirmation on this device.</p><Link to="/restaurants" className="btn-primary mt-6">Browse restaurants</Link></section></main>
+  if (!order) return <main className="section-shell py-16"><section className="surface-card mx-auto max-w-xl p-10 text-center"><span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-100 text-2xl text-[#c83f26]">#</span><h1 className="mt-5 text-2xl font-extrabold">{error ? 'Order tracking unavailable' : 'Loading your order'}</h1><p className="mt-2 text-slate-600">{error || 'Syncing order details from your account…'}</p><Link to="/orders/history" className="btn-primary mt-6">Your orders</Link></section></main>
 
   const timelineStatus = onTheWayStatuses.includes(live?.status || '')
     ? 'IN_TRANSIT'
@@ -216,7 +231,7 @@ export default function OrderTracking() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         <section className="relative overflow-hidden rounded-[2rem] bg-[#193747] p-7 text-white shadow-xl sm:p-9">
           <div className="absolute -right-12 -top-20 h-64 w-64 rounded-full bg-orange-400/20 blur-2xl" />
-          <div className="relative"><p className="text-xs font-bold uppercase tracking-[.16em] text-orange-200">{order.paymentMethod === 'COD' ? 'Cash on delivery' : `Sandbox payment · ${order.paymentApp || order.paymentMethod}`}</p><div className="mt-4 flex flex-wrap items-start justify-between gap-5"><div><h1 className="text-3xl font-extrabold text-white sm:text-4xl">{cancelled ? 'Order cancelled' : delivered ? 'Delivered. Enjoy!' : live ? stages[index].title : 'Order status unavailable'}</h1><p className="mt-2 text-white/75">Order #{id} <span className="px-1 text-orange-200">·</span> {live?.restaurantName || order.restaurantName}</p></div><span className={`rounded-full px-3 py-1.5 text-xs font-extrabold ${cancelled ? 'bg-red-300/20 text-red-100' : delivered ? 'bg-emerald-300/20 text-emerald-100' : live ? 'bg-white/10 text-white' : 'bg-amber-200/20 text-amber-100'}`}>{cancelled ? 'Cancelled' : delivered ? 'Complete' : !live ? 'Status unavailable' : onTheWayStatuses.includes(live.status) ? 'On the way' : live.status.replace(/_/g, ' ')}</span></div>
+          <div className="relative"><p className="text-xs font-bold uppercase tracking-[.16em] text-orange-200">{order.paymentMethod === 'COD' ? 'Cash on delivery' : order.paymentMethod ? `Sandbox payment · ${order.paymentApp || order.paymentMethod}` : 'Order payment'}</p><div className="mt-4 flex flex-wrap items-start justify-between gap-5"><div><h1 className="text-3xl font-extrabold text-white sm:text-4xl">{cancelled ? 'Order cancelled' : delivered ? 'Delivered. Enjoy!' : live ? stages[index].title : 'Order status unavailable'}</h1><p className="mt-2 text-white/75">Order #{id} <span className="px-1 text-orange-200">·</span> {live?.restaurantName || order.restaurantName}</p></div><span className={`rounded-full px-3 py-1.5 text-xs font-extrabold ${cancelled ? 'bg-red-300/20 text-red-100' : delivered ? 'bg-emerald-300/20 text-emerald-100' : live ? 'bg-white/10 text-white' : 'bg-amber-200/20 text-amber-100'}`}>{cancelled ? 'Cancelled' : delivered ? 'Complete' : !live ? 'Status unavailable' : onTheWayStatuses.includes(live.status) ? 'On the way' : live.status.replace(/_/g, ' ')}</span></div>
             <div className="mt-7 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-white/10 bg-white/10 p-5 backdrop-blur"><div><p className="text-xs font-bold uppercase tracking-wider text-white/60">{delivered ? 'Delivered' : live && etaPassed ? 'Estimated time passed' : 'Estimated delivery'}</p><p className="mt-1 text-3xl font-extrabold text-white">{delivered ? etaEnd.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : !live ? 'Waiting for status' : etaPassed ? 'Update pending' : `${remainingMinutes} min left`}</p><p className="mt-1 text-sm text-white/70">Expected by {etaEnd.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · {etaMinutes} min estimate</p></div><div className="text-right text-sm text-white/65">Live status<br />refreshes every 5 seconds</div></div>
           </div>
         </section>
@@ -229,7 +244,7 @@ export default function OrderTracking() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         <section className="surface-card p-6 sm:p-8"><div className="mb-6 flex items-center justify-between"><div><p className="eyebrow">Order timeline</p><h2 className="mt-1 text-xl font-extrabold">Progress</h2></div><span className="text-sm font-semibold text-slate-500">{live ? `${index + 1} of ${stages.length}` : 'Unavailable'}</span></div>{live ? <ol className="space-y-0">{stages.map((stage, stageIndex) => { const done = stageIndex < index; const current = stageIndex === index; return <li key={stage.key} className={`relative flex gap-4 ${stageIndex < stages.length - 1 ? 'pb-7' : ''}`}><span className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold ${done || current ? 'bg-[#193747] text-white' : 'bg-stone-100 text-slate-400'} ${current ? 'ring-4 ring-orange-100' : ''}`}>{done ? '✓' : stage.icon}</span>{stageIndex < stages.length - 1 && <span className={`absolute left-5 top-10 h-[calc(100%-20px)] w-px ${done ? 'bg-emerald-400' : 'bg-stone-200'}`} />}<div className="pt-0.5"><h3 className={`font-bold ${done || current ? 'text-slate-900' : 'text-slate-400'}`}>{stage.title}{current && <span className="ml-2 rounded-full bg-orange-50 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide text-[#c83f26]">Current</span>}</h3><p className="mt-1 text-sm text-slate-500">{stage.detail}</p></div></li> })}</ol> : <p className="rounded-xl bg-amber-50 p-5 text-sm leading-6 text-amber-900">The order service has not returned this order’s status yet. The timeline will update once a connection is available.</p>}</section>
-        <aside className="space-y-5"><section className="surface-card p-6"><p className="eyebrow">From the kitchen</p><h2 className="mt-1 text-lg font-extrabold">{live?.restaurantName || order.restaurantName}</h2><p className="mt-2 text-sm leading-6 text-slate-600">{live?.restaurantAddress || 'Restaurant address is not available yet.'}</p></section><section className="surface-card p-6"><p className="eyebrow">Drop-off</p><h2 className="mt-1 text-lg font-extrabold">Delivery address</h2><p className="mt-2 text-sm leading-6 text-slate-600">{order.deliveryAddress}</p><div className="mt-5 flex items-center justify-between border-t border-stone-100 pt-4 text-sm"><span className="text-slate-500">{order.paymentMethod === 'COD' ? 'Due on delivery' : 'Paid total'}</span><span className="font-extrabold text-slate-900">{money(order.total)}</span></div></section></aside>
+        <aside className="space-y-5"><section className="surface-card p-6"><p className="eyebrow">From the kitchen</p><h2 className="mt-1 text-lg font-extrabold">{live?.restaurantName || order.restaurantName}</h2><p className="mt-2 text-sm leading-6 text-slate-600">{live?.restaurantAddress || 'Restaurant address is not available yet.'}</p></section><section className="surface-card p-6"><p className="eyebrow">Drop-off</p><h2 className="mt-1 text-lg font-extrabold">Delivery address</h2><p className="mt-2 text-sm leading-6 text-slate-600">{order.deliveryAddress}</p><div className="mt-5 flex items-center justify-between border-t border-stone-100 pt-4 text-sm"><span className="text-slate-500">{order.paymentMethod === 'COD' ? 'Due on delivery' : order.paymentMethod ? 'Paid total' : 'Order total'}</span><span className="font-extrabold text-slate-900">{money(order.total)}</span></div></section></aside>
       </div>
       {cancelError && <AutoScrollAlert message={cancelError} className="mt-5 rounded-2xl border border-red-100 bg-red-50 p-4 text-sm text-red-700" />}
       {refundMessage && <AutoScrollAlert message={refundMessage} className="mt-5 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-800" />}

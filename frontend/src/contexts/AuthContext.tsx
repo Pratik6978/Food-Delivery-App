@@ -33,7 +33,7 @@ type AuthContextType = {
   isAuthenticated: boolean
   isAdmin: boolean
   isCourier: boolean
-  updateUser: (user: Partial<User>) => void
+  updateUser: (user: Partial<User>) => Promise<User>
 }
 
 const AuthContext = createContext<AuthContextType>({} as AuthContextType)
@@ -107,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       data: { password }
     })
     localStorage.removeItem(`saved-addresses-${user.id}`)
+    localStorage.removeItem(`saved-addresses-migrated-${user.id}`)
     localStorage.removeItem(`food-delivery-cart-user-${user.id}`)
     logout()
   }
@@ -118,10 +119,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }
 
-  function updateUser(updatedUser: Partial<User>) {
-    const newUser = { ...user, ...updatedUser } as User
+  async function updateUser(updatedUser: Partial<User>) {
+    if (!user || !token) throw new Error('You must be signed in to update your profile.')
+    const response = await axios.put<{ user: User; token: string }>(`${USERS_API}/${user.id}`, { ...user, ...updatedUser }, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    const newUser = response.data.user
+    setToken(response.data.token)
+    localStorage.setItem('token', response.data.token)
     setUser(newUser)
     localStorage.setItem('user', JSON.stringify(newUser))
+    return newUser
   }
 
   const value = {

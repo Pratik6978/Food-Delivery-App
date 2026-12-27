@@ -4,8 +4,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useLocation } from '../contexts/LocationContext'
 import AutoScrollAlert from '../components/AutoScrollAlert'
+import { loadSavedAddresses, readSavedAddressCache, replaceSavedAddresses, type SavedAddress } from '../api/savedAddresses'
 
-type SavedAddress = { id: string; label: string; line1: string; line2: string; area: string; city: string; state: string; postalCode: string; isDefault: boolean; latitude?: number; longitude?: number }
 type WalletSummary = { balance: number; transactions: { id: number; orderId?: number; type: 'CREDIT' | 'DEBIT'; amount: number; description: string; createdAt: string }[] }
 const PAYMENT_API = '/api/v1/payments'
 const emptyAddress = (): Omit<SavedAddress, 'id' | 'isDefault'> => ({ label: 'Home', line1: '', line2: '', area: '', city: 'Pune', state: 'Maharashtra', postalCode: '' })
@@ -15,11 +15,14 @@ export default function Profile({ addressBookOnly = false }: { addressBookOnly?:
   const { user, token, updateUser, deleteAccount } = useAuth()
   const { getCurrentLocation } = useLocation()
   const navigate = useNavigate()
-  const [formData, setFormData] = useState({ firstName: user?.firstName || '', lastName: user?.lastName || '', email: user?.email || '', phone: user?.phone || '', address: user?.address || '' })
+  const [formData, setFormData] = useState({ firstName: user?.firstName || '', lastName: user?.lastName || '', email: user?.email || '', phone: user?.phone || '' })
   const [addresses, setAddresses] = useState<SavedAddress[]>([])
   const [draft, setDraft] = useState(emptyAddress())
   const [editingId, setEditingId] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
+  const [profileError, setProfileError] = useState('')
+  const [addressError, setAddressError] = useState('')
+  const [addressLoading, setAddressLoading] = useState(true)
   const [locating, setLocating] = useState(false)
   const [locationError, setLocationError] = useState('')
   const [wallet, setWallet] = useState<WalletSummary | null>(null)
@@ -31,22 +34,56 @@ export default function Profile({ addressBookOnly = false }: { addressBookOnly?:
   const [deletingAccount, setDeletingAccount] = useState(false)
 
   useEffect(() => {
-    if (!user) return
-    const key = `saved-addresses-${user.id}`
-    const stored = localStorage.getItem(key)
-    if (stored) setAddresses(JSON.parse(stored) as SavedAddress[])
-    else if (user.address) {
-      const legacy: SavedAddress = { id: crypto.randomUUID(), ...emptyAddress(), line1: user.address, isDefault: true }
-      setAddresses([legacy])
+    if (!user || !token) return
+    let active = true
+    setAddressLoading(true)
+    const refresh = () => loadSavedAddresses(user.id, token, user.address)
+      .then(loaded => {
+        if (active) {
+          setAddresses(loaded)
+          setAddressError('')
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAddresses(readSavedAddressCache(user.id))
+          setAddressError('Saved addresses could not be synced. Check your connection and reload.')
+        }
+      })
+      .finally(() => { if (active) setAddressLoading(false) })
+    const onFocus = () => { void refresh() }
+    void refresh()
+    const timer = window.setInterval(() => { void refresh() }, 15_000)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
     }
-  }, [user?.id])
+  }, [user?.id, token])
 
   useEffect(() => {
     if (!user || !token) return
-    axios.get<WalletSummary>(`${PAYMENT_API}/wallet/${user.id}`, {
+    let active = true
+    const refresh = () => axios.get<WalletSummary>(`${PAYMENT_API}/wallet/${user.id}`, {
       headers: { Authorization: `Bearer ${token}` }
-    }).then(response => setWallet(response.data))
-      .catch(() => setWalletError('Wallet details are temporarily unavailable.'))
+    }).then(response => {
+      if (active) {
+        setWallet(response.data)
+        setWalletError('')
+      }
+    }).catch(() => {
+      if (active) setWalletError('Wallet details are temporarily unavailable.')
+    })
+    const onFocus = () => { void refresh() }
+    void refresh()
+    const timer = window.setInterval(() => { void refresh() }, 15_000)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+    }
   }, [user?.id, token])
 
   useEffect(() => {
@@ -57,11 +94,23 @@ export default function Profile({ addressBookOnly = false }: { addressBookOnly?:
 
   if (!user) return <div className="py-12 text-center">Loading...</div>
 
-  function saveAddresses(next: SavedAddress[]) {
-    setAddresses(next)
-    localStorage.setItem(`saved-addresses-${user!.id}`, JSON.stringify(next))
-    const primary = next.find(item => item.isDefault) || next[0]
-    if (primary) updateUser({ address: addressText(primary) })
+  async function saveAddresses(next: SavedAddress[]): Promise<boolean> {
+    if (!user || !token) return false
+    setAddressError('')
+    try {
+      const saved = await replaceSavedAddresses(user.id, token, next)
+      setAddresses(saved)
+      const primary = saved.find(address => address.isDefault) || saved[0]
+      try {
+        await updateUser({ address: primary ? addressText(primary) : undefined })
+      } catch {
+        setAddressError('Address saved, but your profile could not refresh. Reload the page to sync it.')
+      }
+      return true
+    } catch {
+      setAddressError('Could not save addresses to your account. Please try again.')
+      return false
+    }
   }
   function editAddress(address: SavedAddress) {
     setDraft({ label: address.label, line1: address.line1, line2: address.line2, area: address.area, city: address.city, state: address.state, postalCode: address.postalCode, latitude: address.latitude, longitude: address.longitude })
@@ -86,13 +135,14 @@ export default function Profile({ addressBookOnly = false }: { addressBookOnly?:
       setLocating(false)
     }
   }
-  function submitAddress(event: React.FormEvent) {
+  async function submitAddress(event: React.FormEvent) {
     event.preventDefault()
     const item: SavedAddress = { ...draft, id: editingId || crypto.randomUUID(), isDefault: addresses.length === 0 || addresses.find(a => a.id === editingId)?.isDefault === true }
     const next = editingId ? addresses.map(a => a.id === editingId ? item : a) : [...addresses, item]
-    saveAddresses(next)
-    setDraft(emptyAddress())
-    setEditingId(null)
+    if (await saveAddresses(next)) {
+      setDraft(emptyAddress())
+      setEditingId(null)
+    }
   }
   async function submitDeleteAccount(event: React.FormEvent) {
     event.preventDefault()
@@ -129,9 +179,9 @@ export default function Profile({ addressBookOnly = false }: { addressBookOnly?:
             {profileFormOpen ? 'Close editor' : 'Edit profile'} <span aria-hidden="true">›</span>
           </button>
         </div>
-        {profileFormOpen && <form onSubmit={async event => { event.preventDefault(); await updateUser(formData); setSuccess(true); window.setTimeout(() => setSuccess(false), 3000) }} className="mt-6 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
+        {profileFormOpen && <form onSubmit={async event => { event.preventDefault(); setProfileError(''); try { await updateUser(formData); setSuccess(true); window.setTimeout(() => setSuccess(false), 3000) } catch { setProfileError('Could not save profile details. Please try again.') } }} className="mt-6 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
           {(['firstName', 'lastName', 'email', 'phone'] as const).map(field => <label key={field} className="block text-sm font-semibold text-white/80">{field === 'firstName' ? 'First name' : field === 'lastName' ? 'Last name' : field === 'email' ? 'Email' : 'Phone'}<input required type={field === 'email' ? 'email' : 'text'} value={formData[field]} onChange={event => setFormData({ ...formData, [field]: event.target.value })} className="input-field mt-2" /></label>)}
-          <div className="flex flex-wrap items-center gap-3 sm:col-span-2"><button className="btn-primary">Save profile</button>{success && <span role="status" className="text-sm font-medium text-emerald-300">Profile updated.</span>}</div>
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2"><button className="btn-primary">Save profile</button>{success && <span role="status" className="text-sm font-medium text-emerald-300">Profile updated.</span>}{profileError && <span role="alert" className="text-sm font-medium text-red-200">{profileError}</span>}</div>
         </form>}
       </section>}
 
@@ -173,12 +223,13 @@ export default function Profile({ addressBookOnly = false }: { addressBookOnly?:
         </>}
 
         {addressBookOnly && <section id="address-book" className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="eyebrow">Delivery details</p><h2 className="mt-1 text-xl font-extrabold text-slate-900">Address book</h2><p className="mt-1 text-sm text-slate-600">Save delivery addresses and choose one at checkout.</p></div><button type="button" onClick={() => { setEditingId(null); setDraft(emptyAddress()) }} className="rounded-xl border border-orange-200 px-4 py-2 text-sm font-bold text-[#c83f26] hover:bg-orange-50">Add address</button></div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="eyebrow">Delivery details</p><h2 className="mt-1 text-xl font-extrabold text-slate-900">Address book</h2><p className="mt-1 text-sm text-slate-600">Save delivery addresses and choose one at checkout.</p></div><button type="button" disabled={addressLoading} onClick={() => { setEditingId(null); setDraft(emptyAddress()) }} className="rounded-xl border border-orange-200 px-4 py-2 text-sm font-bold text-[#c83f26] hover:bg-orange-50 disabled:opacity-50">Add address</button></div>
+          {addressError && <AutoScrollAlert message={addressError} className="mt-4 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700" />}
           <div className="mt-5 grid gap-3 sm:grid-cols-2">{addresses.map(address => <article key={address.id} className="rounded-2xl border border-stone-200 bg-[#fcfbf9] p-4">
             <div className="flex items-start justify-between gap-3"><h3 className="font-bold text-slate-900">{address.label}{address.isDefault && <span className="ml-2 rounded-full bg-orange-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-orange-800">Default</span>}</h3><div className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-xs font-semibold"><button type="button" onClick={() => editAddress(address)} className="text-orange-700">Edit</button><button type="button" onClick={() => saveAddresses(addresses.filter(item => item.id !== address.id))} className="text-red-600">Delete</button>{!address.isDefault && <button type="button" onClick={() => saveAddresses(addresses.map(item => ({ ...item, isDefault: item.id === address.id })))} className="text-slate-600">Set default</button>}</div></div>
             <p className="mt-2 text-sm leading-6 text-slate-600">{addressText(address)}</p>
           </article>)}
-          {!addresses.length && <p className="rounded-2xl border border-dashed border-stone-300 p-5 text-sm text-slate-500 sm:col-span-2">No saved addresses yet. Add one below or use your current location.</p>}</div>
+          {!addresses.length && <p className="rounded-2xl border border-dashed border-stone-300 p-5 text-sm text-slate-500 sm:col-span-2">{addressLoading ? 'Loading saved addresses…' : 'No saved addresses yet. Add one below or use your current location.'}</p>}</div>
           <form onSubmit={submitAddress} className="mt-6 space-y-3 border-t border-stone-100 pt-5">
             <h3 className="font-bold text-slate-900">{editingId ? 'Edit address' : 'Add an address'}</h3>
             <button type="button" disabled={locating} onClick={() => void fillCurrentLocation()} className="flex w-full items-center justify-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 font-semibold text-[#c83f26] transition hover:bg-orange-100 disabled:cursor-wait disabled:opacity-60">
@@ -190,7 +241,7 @@ export default function Profile({ addressBookOnly = false }: { addressBookOnly?:
             <input required aria-label="House or building" placeholder="House / building and street" value={draft.line1} onChange={event => setDraft({ ...draft, line1: event.target.value })} className="input-field" />
             <input required aria-label="Apartment, suite or floor" placeholder="Apartment / suite / floor (enter N/A if none)" value={draft.line2} onChange={event => setDraft({ ...draft, line2: event.target.value })} className="input-field" />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><input required aria-label="Area" placeholder="Area / locality" value={draft.area} onChange={event => setDraft({ ...draft, area: event.target.value })} className="input-field" /><input required aria-label="City" placeholder="City" value={draft.city} onChange={event => setDraft({ ...draft, city: event.target.value })} className="input-field" /><input required aria-label="State" placeholder="State" value={draft.state} onChange={event => setDraft({ ...draft, state: event.target.value })} className="input-field" /><input required aria-label="Postal code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="6-digit postal code" value={draft.postalCode} onChange={event => setDraft({ ...draft, postalCode: event.target.value.replace(/\D/g, '').slice(0, 6) })} className="input-field" /></div>
-            <div className="flex gap-3"><button className="btn-primary flex-1">{editingId ? 'Save changes' : 'Save address'}</button>{editingId && <button type="button" onClick={() => { setEditingId(null); setDraft(emptyAddress()) }} className="rounded-xl border border-stone-200 px-4 text-slate-700">Cancel</button>}</div>
+            <div className="flex gap-3"><button disabled={addressLoading} className="btn-primary flex-1 disabled:opacity-50">{editingId ? 'Save changes' : 'Save address'}</button>{editingId && <button type="button" disabled={addressLoading} onClick={() => { setEditingId(null); setDraft(emptyAddress()) }} className="rounded-xl border border-stone-200 px-4 text-slate-700 disabled:opacity-50">Cancel</button>}</div>
           </form>
         </section>}
       </div>

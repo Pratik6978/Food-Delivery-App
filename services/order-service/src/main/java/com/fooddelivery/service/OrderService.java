@@ -76,6 +76,8 @@ public class OrderService {
         order.setCustomer(customer);
         order.setRestaurant(restaurant);
         order.setDeliveryAddress(request.deliveryAddress());
+        order.setDeliveryLatitude(request.deliveryLatitude());
+        order.setDeliveryLongitude(request.deliveryLongitude());
         order.setStatus(OrderStatus.PLACED);
         order.setCreatedAt(LocalDateTime.now());
         order.setUpdatedAt(LocalDateTime.now());
